@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>中国景区地图</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.0.1/dist/maplibre-gl.css">
+    <script defer src="https://unpkg.com/maplibre-gl@5.0.1/dist/maplibre-gl.js"></script>
+    {% if umami_script_url and umami_website_id %}
+    <script defer src="{{ umami_script_url }}" data-website-id="{{ umami_website_id }}"></script>
+    {% endif %}
+</head>
+	<body>
+	    <div class="controls">
+	        <!-- 底图切换（暂时不用）
+	        <div class="control-group">
+	            <label for="basemapSelect">底图模式</label>
+	            <div class="custom-select-wrapper">
+	                <select id="basemapSelect">
+	                    <option value="vector" selected>标准矢量图</option>
+	                    <option value="satellite">卫星影像图</option>
+	                </select>
+	            </div>
+	        </div>
+	        -->
+	        <div class="control-group">
+	            <label for="ratingSelect">景区星级</label>
+	            <div class="custom-select-wrapper">
+	                <select id="ratingSelect">
+                    <option value="">全部星级</option>
+                    <option value="★★★★★">仅 5★</option>
+                    <option value="★★★★☆">≥ 4.5★</option>
+                    <option value="★★★★">≥ 4★</option>
+                    <option value="★★★☆">≥ 3.5★</option>
+                    <option value="★★★">≥ 3★</option>
+                </select>
+            </div>
+        </div>
+        <div class="control-group">
+            <div class="toggle-group">
+                <label for="railwayToggle">显示铁路</label>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="railwayToggle">
+                    <span class="slider"></span>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <div class="map-container">
+        <div id="mapContainer"></div>
+    </div>
+
+    <div class="bottom-panel-container">
+        <div class="legend glass-panel">
+            <div class="legend-title">星级图例</div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #f22c2c;"></div>
+                <span>★★★★★ 景区</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #ff9f06;"></div>
+                <span>★★★★☆ 景区</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #b3be0d;"></div>
+                <span>★★★★ 景区</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #35d632;"></div>
+                <span>★★★☆ 景区</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #22c58c;"></div>
+                <span>★★★ 景区</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #0ea5e9;"></div>
+                <span>★★☆ 景区</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #a8bddf;"></div>
+                <span>★★ 景区</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #9ca3af;"></div>
+                <span>无评分</span>
+            </div>
+        </div>
+	    </div>
+	
+	    <button class="fullscreen-btn" id="fullscreenBtn" title="全屏">⛶</button>
+	    <button class="help-btn" id="helpBtn" title="使用帮助">?</button>
+	    <button class="locate-btn" id="locateBtn" title="定位到我的位置">📍</button>
+	
+	    <div id="detailPopup"></div>
+
+    <!-- 使用帮助弹层 -->
+    <div class="welcome-guide" id="helpOverlay">
+        <div class="welcome-content">
+            <h2>📍 使用指南</h2>
+            <div class="welcome-steps" id="helpContent">
+                <!-- 内容由 JS 填充 -->
+            </div>
+            <button class="welcome-btn" id="helpCloseBtn">我知道了</button>
+        </div>
+    </div>
+
+    <script>
+        window.__APP__ = {
+            isMobile: {{ is_mobile|lower }},
+            tileserverOrigin: {{ (tileserver_origin or '')|tojson }},
+            tilesetId: {{ (tileset_id or 'v3')|tojson }}
+        };
+    </script>
+    <script src="{{ url_for('static', filename='js/app_util.js') }}?v={{ static_version }}"></script>
+    <script src="{{ url_for('static', filename='js/map_style.js') }}?v={{ static_version }}"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}?v={{ static_version }}"></script>
+</body>
+</html>

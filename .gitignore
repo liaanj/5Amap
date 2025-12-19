@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+.python-version
+
+# Env files
+.env
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Large map artifacts (do not commit)
+basemaps/*.mbtiles
+!basemaps/monaco.mbtiles
+data/*.osm.pbf
+data/*.osm.pbf.md5
+data/*.pmtiles
+data/*.mbtiles
+

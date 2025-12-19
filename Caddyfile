@@ -1,0 +1,18 @@
+touristmap.cn {
+  encode gzip
+
+  # Vector tiles + glyphs (tileserver-gl)
+  handle_path /tiles/* {
+    reverse_proxy tileserver:8080
+  }
+
+  # Web app (Flask/Waitress)
+  reverse_proxy app:5000
+}
+
+stats.touristmap.cn {
+  encode gzip
+
+  # Umami analytics (dashboard + /script.js)
+  reverse_proxy umami:3000
+}

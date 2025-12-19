@@ -1,0 +1,37 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python extract_data.py:*)",
+      "Bash(python extract_real_data.py:*)",
+      "Bash(python -c:*)",
+      "Bash(python extract_table_from_json.py:*)",
+      "mcp__ide__executeCode",
+      "Bash(python analyze_excel.py:*)",
+      "Bash(C:userslzrminiconda3python.exe analyze_excel.py)",
+      "Bash(where:*)",
+      "Bash(uv pip install:*)",
+      "Bash(python detailed_analysis.py:*)",
+      "Bash(python merge_data.py:*)",
+      "Bash(pip install:*)",
+      "Bash(python app.py:*)",
+      "Bash(timeout:*)",
+      "Bash(exit)",
+      "Bash(python check_data.py:*)",
+      "Bash(python:*)",
+      "Bash(ping:*)",
+      "Bash(nul)",
+      "Bash(curl:*)",
+      "Bash(dir /B:*)",
+      "Bash(python3:*)",
+      "Bash(cat:*)",
+      "WebFetch(domain:lbsyun.baidu.com)",
+      "WebFetch(domain:cnrail.geogv.org)",
+      "WebSearch",
+      "mcp__serena__list_dir",
+      "Bash(.venv/bin/python:*)",
+      "Bash(node --check:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

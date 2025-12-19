@@ -1,0 +1,11 @@
+.git
+.venv
+__pycache__
+*.pyc
+
+basemaps
+data
+osm
+
+5Amap.xlsx
+参考

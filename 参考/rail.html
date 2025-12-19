@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNRail 风格高仿版 - 纯净高铁图</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { margin: 0; padding: 0; background: #f5f5f5; }
+        #map { width: 100vw; height: 100vh; background: #fcf9f2; } /* 模仿CNRail的米色底纹 */
+        
+        /* 仿 CNRail 的控制面板 */
+        .control-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px; /* 改到左边，更有专业感 */
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 15px;
+            border-radius: 4px;
+            box-shadow: 0 1px 5px rgba(0,0,0,0.2);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            width: 260px;
+            border-left: 5px solid #c0392b; /* 铁路红 */
+        }
+        
+        .panel-title { font-weight: bold; font-size: 16px; color: #333; margin-bottom: 5px; }
+        .panel-subtitle { font-size: 12px; color: #888; margin-bottom: 15px; }
+        
+        .legend-item { display: flex; align-items: center; margin: 8px 0; font-size: 13px; color: #555; }
+        .legend-line { width: 24px; height: 4px; margin-right: 10px; }
+        .legend-dot { width: 8px; height: 8px; border-radius: 50%; margin-right: 10px; border: 1px solid #fff; }
+        
+        #status { margin-top: 10px; padding-top:10px; border-top: 1px solid #eee; font-size: 12px; color: #c0392b; font-weight: bold;}
+        
+        /* 让地图本身变灰一点，突出线路 */
+        .leaflet-tile-pane { filter: grayscale(80%) contrast(1.1); }
+        /* 这种滤镜会让天地图变素雅，接近专业GIS风格 */
+    </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div class="control-panel">
+    <div class="panel-title">中国高速铁路网 (CNRail 风格)</div>
+    <div class="panel-subtitle">数据来源：OpenStreetMap | 底图：天地图</div>
+    
+    <div class="legend-item">
+        <span class="legend-line" style="background: #d63031;"></span>
+        <span>高速/客运专线 (High Speed)</span>
+    </div>
+    <div class="legend-item">
+        <span class="legend-line" style="background: #f39c12;"></span>
+        <span>快速/普速干线</span>
+    </div>
+    <div class="legend-item">
+        <span class="legend-dot" style="background: #c0392b; width:10px; height:10px;"></span>
+        <span><b>高铁/动车客运站</b></span>
+    </div>
+    <div class="legend-item">
+        <span style="font-size:10px; color:#999">已自动过滤地铁、轻轨及非客运站</span>
+    </div>
+
+    <div id="status">⏳ 系统初始化...</div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    const TDT_KEY = "8a3927bfbdb31fa11ad1e039c752fcd1"; 
+
+    // =========================================
+    // 1. 地图初始化 (设置比较素雅的底图)
+    // =========================================
+    const map = L.map('map', {
+        center: [34.34, 108.94], // 中心点设在西安，看全国方便
+        zoom: 5,
+        minZoom: 4,
+        maxZoom: 18,
+        zoomControl: false 
+    });
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    const tdtUrl = (t) => `http://t{s}.tianditu.gov.cn/${t}_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${t}&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=${TDT_KEY}`;
+    
+    // 矢量底图
+    L.tileLayer(tdtUrl('vec'), { subdomains: ['0','1','2','3','4','5','6','7'] }).addTo(map);
+    // 中文注记
+    L.tileLayer(tdtUrl('cva'), { subdomains: ['0','1','2','3','4','5','6','7'], zIndex: 900 }).addTo(map);
+
+    // =========================================
+    // 2. OpenRailwayMap 叠加层 (线路)
+    // =========================================
+    // 这里的 maxspeed 样式最接近 CNRail 的配色逻辑
+    L.tileLayer('https://{s}.tiles.openrailwaymap.org/maxspeed/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        opacity: 0.9, // 不透明度高一点，颜色更实
+        className: 'railway-layer' // 我们可以给这个图层单独去除滤镜，如果你想让线路更亮
+    }).addTo(map);
+
+    // =========================================
+    // 3. 终极站点过滤器 (逻辑复刻)
+    // =========================================
+    const stationGroup = L.layerGroup().addTo(map);
+    let fetchTimer = null;
+
+    async function fetchStations() {
+        const statusDiv = document.getElementById('status');
+        
+        // 缩放太小不加载，因为数据量太大浏览器会崩
+        if (map.getZoom() < 7) {
+            statusDiv.innerText = "🌏 请放大地图至省级或市级查看站点";
+            stationGroup.clearLayers();
+            return;
+        }
+
+        statusDiv.innerText = "📡 正在从 OSM 获取纯净数据...";
+        const b = map.getBounds();
+        const bbox = `${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`;
+
+        // 【核心魔法】Overpass 查询语句
+        // 这里的逻辑是：
+        // 1. 必须是 railway=station
+        // 2. 必须满足以下任意一个条件才能成为“真·高铁站”：
+        //    a. highspeed=yes (显式标记的高铁)
+        //    b. network 包含 "China Railway" (国铁集团运营，排除地铁公司)
+        //    c. network 包含 "CRH"
+        //    d. train=yes (干线列车)
+        // 3. 再次显式排除 subway (防止标签打架)
+        const query = `
+            [out:json][timeout:20];
+            (
+              node["railway"="station"]["highspeed"="yes"](${bbox});
+              node["railway"="station"]["network"~"China Railway|CRH|China Railway High-speed"](${bbox});
+              node["railway"="station"]["train"="yes"](${bbox});
+            );
+            // 差集运算：从上面的结果中，把明确标记为地铁的剔除掉（双重保险）
+            (._; - node._["station"="subway"];);
+            (._; - node._["subway"="yes"];);
+            out body;
+        `;
+
+        try {
+            const response = await fetch("https://overpass-api.de/api/interpreter", {
+                method: "POST",
+                body: query
+            });
+            const data = await response.json();
+
+            stationGroup.clearLayers();
+            
+            // 使用 Set 去重 (防止不同条件筛选出同一个点)
+            const processedIds = new Set();
+            let count = 0;
+
+            data.elements.forEach(el => {
+                if (processedIds.has(el.id)) return;
+                if (!el.tags || !el.tags.name) return;
+                
+                const name = el.tags.name;
+                // 最后一道防线：名字过滤
+                if (name.includes("地铁") || name.includes("轨道") || name.includes("有轨")) return;
+                
+                processedIds.add(el.id);
+
+                // 样式：模仿 CNRail 的实心小圆点
+                L.circleMarker([el.lat, el.lon], {
+                    radius: 4, // 点小一点，显得精致
+                    fillColor: "#c0392b", // 铁路红
+                    color: "#fff", // 白色描边
+                    weight: 1,
+                    opacity: 1,
+                    fillOpacity: 1
+                })
+                .bindPopup(`<b style="font-size:14px">${name}</b><br><span style="color:#666;font-size:12px">国铁客运站</span>`)
+                .bindTooltip(name, { 
+                    permanent: false, 
+                    direction: 'top', 
+                    offset: [0, -5],
+                    className: 'station-label'
+                })
+                .addTo(stationGroup);
+                
+                count++;
+            });
+            
+            if (count === 0) {
+                statusDiv.innerText = "⚠️ 当前区域未检测到国铁站点";
+            } else {
+                statusDiv.innerText = `✅ 已显示 ${count} 个国铁站点`;
+            }
+
+        } catch (e) {
+            console.error(e);
+            statusDiv.innerText = "❌ 数据请求超时 (请缩小范围)";
+        }
+    }
+
+    // =========================================
+    // 4. 附赠：坐标转换工具 (WGS84 -> GCJ02)
+    // 如果你以后爬到了数据，可以用这个函数修复偏移
+    // =========================================
+    function transformLat(x, y) {
+        var ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+        ret += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0;
+        ret += (20.0 * Math.sin(y * Math.PI) + 40.0 * Math.sin(y / 3.0 * Math.PI)) * 2.0 / 3.0;
+        ret += (160.0 * Math.sin(y / 12.0 * Math.PI) + 320 * Math.sin(y * Math.PI / 30.0)) * 2.0 / 3.0;
+        return ret;
+    }
+
+    function transformLon(x, y) {
+        var ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+        ret += (20.0 * Math.sin(6.0 * x * Math.PI) + 20.0 * Math.sin(2.0 * x * Math.PI)) * 2.0 / 3.0;
+        ret += (20.0 * Math.sin(x * Math.PI) + 40.0 * Math.sin(x / 3.0 * Math.PI)) * 2.0 / 3.0;
+        ret += (150.0 * Math.sin(x / 12.0 * Math.PI) + 300.0 * Math.sin(x / 30.0 * Math.PI)) * 2.0 / 3.0;
+        return ret;
+    }
+
+    // 输入 WGS84 坐标，返回火星坐标 [lat, lon]
+    function wgs84togcj02(lng, lat) {
+        var a = 6378245.0;
+        var ee = 0.00669342162296594323;
+        var dLat = transformLat(lng - 105.0, lat - 35.0);
+        var dLon = transformLon(lng - 105.0, lat - 35.0);
+        var radLat = lat / 180.0 * Math.PI;
+        var magic = Math.sin(radLat);
+        magic = 1 - ee * magic * magic;
+        var sqrtMagic = Math.sqrt(magic);
+        dLat = (dLat * 180.0) / ((a * (1 - ee)) / (magic * sqrtMagic) * Math.PI);
+        dLon = (dLon * 180.0) / (a / sqrtMagic * Math.cos(radLat) * Math.PI);
+        var mglat = lat + dLat;
+        var mglng = lng + dLon;
+        return [mglat, mglng];
+    }
+
+    // =========================================
+    // 5. 交互监听
+    // =========================================
+    map.on('moveend', () => {
+        clearTimeout(fetchTimer);
+        document.getElementById('status').innerText = "⏳ 加载中...";
+        fetchTimer = setTimeout(fetchStations, 1000);
+    });
+
+    // 首次运行
+    fetchStations();
+
+</script>
+</body>
+</html>

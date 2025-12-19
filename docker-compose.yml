@@ -1,0 +1,74 @@
+services:
+  tileserver:
+    image: maptiler/tileserver-gl:v4.13.0
+    command:
+      [
+        "--mbtiles",
+        "/data/china.mbtiles",
+        "--port",
+        "8080",
+      ]
+    volumes:
+      - ./basemaps/china.mbtiles:/data/china.mbtiles:ro
+    expose:
+      - "8080"
+    restart: unless-stopped
+
+  app:
+    build: .
+    environment:
+      - TILESERVER_TILESET=${TILESERVER_TILESET:-v3}
+      # Behind Caddy: tileserver is served at https://$MAP_DOMAIN/tiles
+      - TILESERVER_ORIGIN=/tiles
+      # Optional Umami injection for the frontend template
+      - UMAMI_SCRIPT_URL=${UMAMI_SCRIPT_URL:-}
+      - UMAMI_WEBSITE_ID=${UMAMI_WEBSITE_ID:-}
+    expose:
+      - "5000"
+    restart: unless-stopped
+    depends_on:
+      - tileserver
+
+  # Reverse proxy + HTTPS (Scheme B1)
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+      - tileserver
+      - umami
+    restart: unless-stopped
+
+  # Umami analytics (PostgreSQL)
+  umami-db:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_DB=umami
+      - POSTGRES_USER=umami
+      - POSTGRES_PASSWORD=${UMAMI_DB_PASSWORD}
+    volumes:
+      - umami_db_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  umami:
+    image: ghcr.io/umami-software/umami:postgresql-latest
+    environment:
+      - DATABASE_URL=postgresql://umami:${UMAMI_DB_PASSWORD}@umami-db:5432/umami
+      - APP_SECRET=${UMAMI_APP_SECRET}
+      - DISABLE_TELEMETRY=1
+    expose:
+      - "3000"
+    depends_on:
+      - umami-db
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
+  umami_db_data:
